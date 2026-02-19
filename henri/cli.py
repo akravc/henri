@@ -73,6 +73,12 @@ def main():
         default=env_var("STATS_FILE"),
         help="Path to write JSON stats (turns, tokens) after completion",
     )
+    parser.add_argument(
+        "--default-response",
+        type=str,
+        default=env_var("DEFAULT_RESPONSE"),
+        help="Default string response to use when reject_prompts is True (requires REJECT_PROMPTS=True in hook)",
+    )
     args = parser.parse_args()
 
     # Apply env vars for hooks (list splitting)
@@ -111,6 +117,7 @@ def main():
         hooks=hooks,
         max_turns=config.max_turns,
         stats_file=args.stats_file,
+        default_response=args.default_response,
     ))
 
 

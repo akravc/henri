@@ -22,6 +22,7 @@ def summarize_tools_and_permissions(
     auto_allow_cwd: set[str],
     auto_allow: set[str],
     reject_prompts: bool = False,
+    default_response: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """Summarize tools and permissions. Returns (tool_lines, perm_lines)."""
     tool_lines = [f"- {t.name}: {t.description}" for t in tools]
@@ -41,7 +42,9 @@ def summarize_tools_and_permissions(
     if not perm_lines:
         perm_lines.append("All tools require permission.")
     if reject_prompts:
-        perm_lines.append("Other prompts: auto-denied")
+        perm_lines.append("Tool permission prompts: auto-denied")
+    if reject_prompts and default_response is not None:
+        perm_lines.append(f"Agent questions: auto-response: {default_response!r}")
 
     return tool_lines, perm_lines
 
@@ -51,11 +54,12 @@ def build_system_prompt(
     auto_allow_cwd: set[str] | None = None,
     auto_allow: set[str] | None = None,
     reject_prompts: bool = False,
+    default_response: str | None = None,
     extra_prompt: str | None = None,
 ) -> str:
     """Build system prompt with available tools and permissions."""
     tool_lines, perm_lines = summarize_tools_and_permissions(
-        tools, auto_allow_cwd or set(), auto_allow or set(), reject_prompts
+        tools, auto_allow_cwd or set(), auto_allow or set(), reject_prompts, default_response
     )
     tools_section = "\n".join(tool_lines)
     perms_section = "\n".join(perm_lines)
@@ -97,6 +101,7 @@ class Agent:
             auto_allow_cwd=self.permissions.auto_allow_cwd,
             auto_allow=self.permissions.auto_allow,
             reject_prompts=self.permissions.reject_prompts,
+            default_response=self.permissions.default_response,
             extra_prompt=extra_system_prompt,
         )
         self.messages: list[Message] = []
@@ -138,6 +143,14 @@ class Agent:
         if self._status:
             self._status.stop()
             self._status = None
+
+    def _ends_with_question(self, text: str) -> bool:
+        """Check if text ends with a question mark."""
+        text = text.strip()
+        if not text:
+            return False
+        # Check if ends with question mark (most reliable indicator)
+        return text.endswith('?')
 
     async def chat(self, user_input: str) -> bool:
         """Process a user message and stream the response.
@@ -199,8 +212,19 @@ class Agent:
             # Record assistant message
             self.messages.append(Message.assistant(response_text, tool_calls))
 
-            # If no tool calls, we're done
+            # If no tool calls, check if we should auto-respond to questions
             if not tool_calls:
+                # If the response ends with a question and we have default_response set,
+                # automatically respond with it
+                if (self.permissions.reject_prompts and 
+                    self.permissions.default_response is not None and
+                    self._ends_with_question(response_text)):
+                    self.console.print(f"\n[dim]Auto-responding to question with: {self.permissions.default_response!r}[/dim]")
+                    # Use the default_response as the next user input
+                    self.messages.append(Message.user(self.permissions.default_response))
+                    # Continue the loop to process this auto-response
+                    continue
+                # Otherwise, we're done
                 break
 
             # Execute tool calls
@@ -297,6 +321,7 @@ async def run_agent(
     hooks: list | None = None,
     max_turns: int | None = None,
     stats_file: str | None = None,
+    default_response: str | None = None,
 ):
     """Run the interactive agent loop."""
     console = Console()
@@ -316,7 +341,7 @@ async def run_agent(
 
     # Get tools from hooks (if any) and merge with defaults
     # Hook modules can define: TOOLS, REMOVE_TOOLS, PATH_BASED,
-    # AUTO_ALLOW_CWD, AUTO_ALLOW, REJECT_PROMPTS
+    # AUTO_ALLOW_CWD, AUTO_ALLOW, REJECT_PROMPTS, DEFAULT_RESPONSE
     tools = get_default_tools()
     hooks = hooks or []
     for hook in hooks:
@@ -333,6 +358,7 @@ async def run_agent(
     auto_allow = set(DEFAULT_AUTO_ALLOW)
 
     reject_prompts = False
+    hook_default_response = None
     extra_system_prompt = None
     for hook in hooks:
         if hasattr(hook, "PATH_BASED"):
@@ -343,6 +369,9 @@ async def run_agent(
             auto_allow |= hook.AUTO_ALLOW
         if hasattr(hook, "REJECT_PROMPTS"):
             reject_prompts = reject_prompts or hook.REJECT_PROMPTS
+        if hasattr(hook, "DEFAULT_RESPONSE"):
+            # Later hooks override earlier ones
+            hook_default_response = hook.DEFAULT_RESPONSE
         if hasattr(hook, "SYSTEM_PROMPT"):
             # Concatenate system prompts from multiple hooks
             if extra_system_prompt is None:
@@ -350,12 +379,16 @@ async def run_agent(
             else:
                 extra_system_prompt += "\n" + hook.SYSTEM_PROMPT
 
+    # Command-line default_response overrides hook default_response
+    final_default_response = default_response if default_response is not None else hook_default_response
+
     permissions = PermissionManager(
         console=console,
         path_based=path_based,
         auto_allow_cwd=auto_allow_cwd,
         auto_allow=auto_allow,
         reject_prompts=reject_prompts,
+        default_response=final_default_response,
     )
     agent = Agent(
         provider=llm,
@@ -375,7 +408,7 @@ async def run_agent(
 
     # Print tools and permissions summary
     tool_lines, perm_lines = summarize_tools_and_permissions(
-        tools, auto_allow_cwd, auto_allow, reject_prompts
+        tools, auto_allow_cwd, auto_allow, reject_prompts, default_response
     )
     console.print("\n[bold]Tools:[/bold]")
     for line in tool_lines:

@@ -11,7 +11,7 @@ from henri.tools.base import Tool
 
 
 # Default configurations
-DEFAULT_PATH_BASED = {"grep", "glob", "read_file", "write_file", "edit_file"}
+DEFAULT_PATH_BASED = {"grep", "glob", "read_file", "write_file", "edit_file", "insert_code"}
 DEFAULT_AUTO_ALLOW_CWD = {"grep", "glob", "read_file"}
 DEFAULT_AUTO_ALLOW = set()
 
@@ -43,6 +43,9 @@ class PermissionManager:
 
     # If True, reject (instead of prompting) when permission needed
     reject_prompts: bool = False
+
+    # Default response string for agent questions (when response ends with '?')
+    default_response: str | None = None
 
     console: Console = field(default_factory=Console)
 

@@ -350,6 +350,61 @@ class WebFetchTool(Tool):
             return f"[error: {e}]"
 
 
+class InsertCodeTool(Tool):
+    """Insert code at a specific line in a file."""
+
+    name = "insert_code"
+    description = (
+        "Insert code at a specific line number in a file. "
+        "The code is inserted after the specified line (at line+1)."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "path": {
+                "type": "string",
+                "description": "Path to the file to modify",
+            },
+            "line": {
+                "type": "integer",
+                "description": "Line number where to insert after (1-indexed, inserts at line+1)",
+            },
+            "code": {
+                "type": "string",
+                "description": "The code to insert",
+            },
+        },
+        "required": ["path", "line", "code"],
+    }
+    requires_permission = True
+
+    def execute(self, path: str, line: int, code: str) -> str:
+        try:
+            p = Path(path).expanduser()
+            if not p.exists():
+                return f"[error: file not found: {path}]"
+            if not p.is_file():
+                return f"[error: not a file: {path}]"
+
+            content = p.read_text()
+            lines = content.splitlines(keepends=True)
+
+            if line < 1:
+                return f"[error: line number must be >= 1, got {line}]"
+            if line > len(lines):
+                return f"[error: line number {line} exceeds file length ({len(lines)} lines)]"
+
+            # Insert the code after the specified line (at line+1)
+            # line is 1-indexed, so line is the index after which to insert
+            insert_pos = line
+            lines.insert(insert_pos, code + "\n" if not code.endswith("\n") else code)
+
+            p.write_text("".join(lines))
+            return f"[inserted code at line {line + 1} (after line {line}) in {path}]"
+        except Exception as e:
+            return f"[error: {e}]"
+
+
 def get_default_tools() -> list[Tool]:
     """Return the default set of tools."""
     return [
@@ -360,4 +415,5 @@ def get_default_tools() -> list[Tool]:
         GrepTool(),
         GlobTool(),
         WebFetchTool(),
+        InsertCodeTool(),
     ]

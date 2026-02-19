@@ -10,7 +10,7 @@ Removes dangerous tools and auto-allows file operations within cwd.
 REMOVE_TOOLS = {"bash", "web_fetch"}
 
 # Auto-allow file operations within cwd
-AUTO_ALLOW_CWD = {"write_file", "edit_file"}
+AUTO_ALLOW_CWD = {"write_file", "edit_file", "insert_code"}
 
 # Reject (don't prompt) if unexpected permission needed
 REJECT_PROMPTS = True
