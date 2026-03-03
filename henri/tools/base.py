@@ -380,6 +380,11 @@ class InsertCodeTool(Tool):
 
     def execute(self, path: str, line: int, code: str) -> str:
         try:
+            # Make sure the line argument is int as intended
+            try:
+                line = int(line)
+            except (TypeError, ValueError):
+                return f"[error: line must be an integer, got {type(line).__name__}]"
             p = Path(path).expanduser()
             if not p.exists():
                 return f"[error: file not found: {path}]"
@@ -405,6 +410,58 @@ class InsertCodeTool(Tool):
             return f"[error: {e}]"
 
 
+class DeleteLineTool(Tool):
+    """Delete a line at a specific line number in a file."""
+
+    name = "delete_line"
+    description = (
+        "Delete the code at a specific line number in a file. "
+        "Line numbers are 1-indexed."
+    )
+    parameters = {
+        "type": "object",
+        "properties": {
+            "path": {
+                "type": "string",
+                "description": "Path to the file to modify",
+            },
+            "line": {
+                "type": "integer",
+                "description": "Line number to delete (1-indexed)",
+            },
+        },
+        "required": ["path", "line"],
+    }
+    requires_permission = True
+
+    def execute(self, path: str, line: int) -> str:
+        try:
+            try:
+                line = int(line)
+            except (TypeError, ValueError):
+                return f"[error: line must be an integer, got {type(line).__name__}]"
+            p = Path(path).expanduser()
+            if not p.exists():
+                return f"[error: file not found: {path}]"
+            if not p.is_file():
+                return f"[error: not a file: {path}]"
+
+            content = p.read_text()
+            lines = content.splitlines(keepends=True)
+
+            if line < 1:
+                return f"[error: line number must be >= 1, got {line}]"
+            if line > len(lines):
+                return f"[error: line number {line} exceeds file length ({len(lines)} lines)]"
+
+            # line is 1-indexed, so index is line - 1
+            del lines[line - 1]
+            p.write_text("".join(lines))
+            return f"[deleted line {line} in {path}]"
+        except Exception as e:
+            return f"[error: {e}]"
+
+
 def get_default_tools() -> list[Tool]:
     """Return the default set of tools."""
     return [
@@ -416,4 +473,5 @@ def get_default_tools() -> list[Tool]:
         GlobTool(),
         WebFetchTool(),
         InsertCodeTool(),
+        DeleteLineTool(),
     ]

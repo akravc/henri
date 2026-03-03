@@ -11,7 +11,7 @@ from henri.tools.base import Tool
 
 
 # Default configurations
-DEFAULT_PATH_BASED = {"grep", "glob", "read_file", "write_file", "edit_file", "insert_code"}
+DEFAULT_PATH_BASED = {"grep", "glob", "read_file", "write_file", "edit_file", "insert_code", "delete_line"}
 DEFAULT_AUTO_ALLOW_CWD = {"grep", "glob", "read_file"}
 DEFAULT_AUTO_ALLOW = set()
 
